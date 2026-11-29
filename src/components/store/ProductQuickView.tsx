@@ -7,6 +7,7 @@ import {
   Lock,
   MessageSquare,
   Ruler,
+  Scale,
   ShoppingBag,
   Star,
   Trash2,
@@ -28,10 +29,12 @@ interface ProductQuickViewProps {
   product: Product | null;
   settings: AppSettings;
   isWishlisted: boolean;
+  isCompared?: boolean;
   defaultOpenReviews?: boolean;
   onClose: () => void;
   onAddToCart: (product: Product, variant?: ProductVariant | null) => void;
   onToggleWishlist: (productId: number) => void;
+  onToggleCompare?: (productId: number) => void;
   onOpenSizeGuide: (product?: Product | null) => void;
   onReviewUpdated?: (productId: number, avgRating: number, ratingCount: number) => void;
 }
@@ -63,10 +66,12 @@ export function ProductQuickView({
   product,
   settings,
   isWishlisted,
+  isCompared = false,
   defaultOpenReviews = false,
   onClose,
   onAddToCart,
   onToggleWishlist,
+  onToggleCompare,
   onOpenSizeGuide,
   onReviewUpdated,
 }: ProductQuickViewProps) {
@@ -477,6 +482,21 @@ export function ProductQuickView({
               >
                 <Heart className={`w-4 h-4 ${isWishlisted ? 'fill-current' : ''}`} />
               </button>
+              {onToggleCompare && (
+                <button
+                  type="button"
+                  onClick={() => onToggleCompare(product.id)}
+                  className={`px-3.5 py-2.5 rounded-xl border transition-colors ${
+                    isCompared
+                      ? 'border-brand-600 bg-brand-50 text-brand-700'
+                      : 'border-slate-200 bg-white text-slate-600 hover:text-brand-600'
+                  }`}
+                  aria-label={isCompared ? 'إزالة من المقارنة' : 'إضافة للمقارنة'}
+                  title={isCompared ? 'إزالة من المقارنة' : 'إضافة للمقارنة'}
+                >
+                  <Scale className="w-4 h-4" />
+                </button>
+              )}
             </div>
             <button
               type="button"

@@ -8,15 +8,16 @@ import {
   PackageSearch,
   RefreshCw,
   Ruler,
+  Scale,
   ShieldCheck,
   ShoppingBag,
   Star,
   Truck,
   User,
-  X,
 } from 'lucide-react';
 import { api, isConnectionFailure } from '../../lib/api';
 import { loadStoredCart, saveStoredCart } from '../../lib/cartStorage';
+import { MAX_COMPARE_ITEMS, loadCompareIds, saveCompareIds } from '../../lib/compareStorage';
 import { loadStorefrontCache, saveStorefrontCache } from '../../lib/offline';
 import { applySeoHead, resolveAbsoluteClientUrl } from '../../lib/seoHead';
 import { useCustomerAuth } from '../../context/CustomerAuthContext';
@@ -52,6 +53,7 @@ import { BrandLogo } from '../common/BrandLogo';
 import { OfflineBanner } from '../common/OfflineBanner';
 import { NetworkStatusIndicator } from '../common/NetworkStatusIndicator';
 import { CartDrawer } from './CartDrawer';
+import { CompareDrawer, CompareFloatingDock } from './CompareDrawer';
 import { ProductQuickView } from './ProductQuickView';
 import {
   HeroAdSlider,
@@ -118,13 +120,19 @@ export function StorefrontView() {
   const [sortBy, setSortBy] = useState<'default' | 'bestseller' | 'rating' | 'price-asc' | 'price-desc' | 'discount'>('default');
 
   const [cart, setCart] = useState<CartItem[]>(() => loadStoredCart());
+  const [compareIds, setCompareIds] = useState<number[]>(() => loadCompareIds());
 
   useEffect(() => {
     saveStoredCart(cart);
   }, [cart]);
 
+  useEffect(() => {
+    saveCompareIds(compareIds);
+  }, [compareIds]);
+
   const [cartOpen, setCartOpen] = useState(false);
   const [wishlistOpen, setWishlistOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [sizeGuideTab, setSizeGuideTab] = useState<SizeGuideTabKey>('clothing');
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
@@ -628,11 +636,57 @@ export function StorefrontView() {
     });
   }
 
+  function toggleCompare(productId: number) {
+    setCompareIds((prev) => {
+      if (prev.includes(productId)) {
+        showToast('تمت إزالة المنتج من قائمة المقارنة', 'info');
+        return prev.filter((id) => id !== productId);
+      }
+      if (prev.length >= MAX_COMPARE_ITEMS) {
+        showToast(`الحد الأقصى للمقارنة هو ${MAX_COMPARE_ITEMS} منتجات — أزل منتجاً أولاً`, 'warning');
+        return prev;
+      }
+      const next = [...prev, productId];
+      showToast(
+        next.length >= 2
+          ? `تمت الإضافة للمقارنة (${next.length}/${MAX_COMPARE_ITEMS}) — يمكنك فتح قائمة المقارنة الآن`
+          : 'تمت إضافة المنتج للمقارنة — أضف منتجاً ثانياً للمقارنة جنباً إلى جنب',
+        'success'
+      );
+      return next;
+    });
+  }
+
+  function addToCompare(productId: number) {
+    setCompareIds((prev) => {
+      if (prev.includes(productId)) return prev;
+      if (prev.length >= MAX_COMPARE_ITEMS) {
+        showToast(`الحد الأقصى للمقارنة هو ${MAX_COMPARE_ITEMS} منتجات`, 'warning');
+        return prev;
+      }
+      return [...prev, productId];
+    });
+  }
+
+  function removeFromCompare(productId: number) {
+    setCompareIds((prev) => prev.filter((id) => id !== productId));
+  }
+
+  function clearCompare() {
+    setCompareIds([]);
+    showToast('تم مسح قائمة المقارنة', 'info');
+  }
+
   const cartCount = cart.reduce((sum, i) => sum + i.qty, 0);
   const wishlistedProducts = useMemo(() => {
     const byId = new Map(products.map((p) => [p.id, p]));
     return wishlist.map((id) => byId.get(id)).filter((p): p is Product => Boolean(p));
   }, [products, wishlist]);
+
+  const comparedProducts = useMemo(() => {
+    const byId = new Map(products.map((p) => [p.id, p]));
+    return compareIds.map((id) => byId.get(id)).filter((p): p is Product => Boolean(p));
+  }, [products, compareIds]);
 
   const sectionHeading = useMemo(() => {
     if (mainSection === 'الكل') {
@@ -674,6 +728,7 @@ export function StorefrontView() {
     const hasOffer = priceRange.maxDiscount > 0;
     const isBest = isProductBestSeller(p);
     const isFav = wishlist.includes(p.id);
+    const isCompared = compareIds.includes(p.id);
     const hasMultiVariants = Boolean(p.variants && p.variants.length > 1);
     const variantSizes = p.variants?.length
       ? Array.from(new Set(p.variants.map((v) => v.size)))
@@ -731,9 +786,23 @@ export function StorefrontView() {
                 type="button"
                 onClick={() => openProductQuickView(p)}
                 aria-label="معاينة سريعة"
+                title="معاينة سريعة"
                 className="w-8 h-8 rounded-full bg-white/95 border border-slate-200/80 flex items-center justify-center text-slate-600 hover:text-brand-600 transition-colors"
               >
                 <Eye className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleCompare(p.id)}
+                aria-label={isCompared ? 'إزالة من المقارنة' : 'إضافة للمقارنة'}
+                title={isCompared ? 'إزالة من المقارنة' : 'إضافة للمقارنة'}
+                className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
+                  isCompared
+                    ? 'bg-brand-600 border-brand-600 text-white'
+                    : 'bg-white/95 border-slate-200/80 text-slate-600 hover:text-brand-600'
+                }`}
+              >
+                <Scale className="w-4 h-4" />
               </button>
             </div>
 
@@ -1133,6 +1202,24 @@ export function StorefrontView() {
                 <Ruler className="w-3.5 h-3.5 text-brand-600" />
                 <span>المقاسات</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => setCompareOpen(true)}
+                className={`px-3 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                  comparedProducts.length > 0
+                    ? 'border-brand-300 bg-brand-50 text-brand-700 hover:bg-brand-100'
+                    : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                }`}
+              >
+                <Scale className="w-3.5 h-3.5 text-brand-600" />
+                <span>مقارنة</span>
+                {comparedProducts.length > 0 && (
+                  <span className="font-mono font-extrabold tabular-nums">
+                    ({comparedProducts.length})
+                  </span>
+                )}
+              </button>
             </div>
           </div>
 
@@ -1331,10 +1418,12 @@ export function StorefrontView() {
         product={quickViewProduct}
         settings={settings}
         isWishlisted={quickViewProduct ? wishlist.includes(quickViewProduct.id) : false}
+        isCompared={quickViewProduct ? compareIds.includes(quickViewProduct.id) : false}
         defaultOpenReviews={new URLSearchParams(location.search).get('reviews') === '1'}
         onClose={closeProductQuickView}
         onAddToCart={addToCart}
         onToggleWishlist={toggleWishlist}
+        onToggleCompare={toggleCompare}
         onOpenSizeGuide={(prod) => openContextSizeGuide(prod)}
         onReviewUpdated={(productId, avgRating, ratingCount) => {
           setProducts((prev) =>
@@ -1354,6 +1443,27 @@ export function StorefrontView() {
         onRemove={toggleWishlist}
         onClearAll={handleClearWishlist}
         onMoveToCart={addToCart}
+        onOpenProduct={(prod) => openProductQuickView(prod)}
+      />
+      <CompareFloatingDock
+        items={comparedProducts}
+        open={compareOpen}
+        onOpen={() => setCompareOpen(true)}
+        onRemove={removeFromCompare}
+        onClearAll={clearCompare}
+      />
+      <CompareDrawer
+        open={compareOpen}
+        items={comparedProducts}
+        allProducts={products}
+        wishlistIds={wishlist}
+        settings={settings}
+        onClose={() => setCompareOpen(false)}
+        onAdd={addToCompare}
+        onRemove={removeFromCompare}
+        onClearAll={clearCompare}
+        onAddToCart={addToCart}
+        onToggleWishlist={toggleWishlist}
         onOpenProduct={(prod) => openProductQuickView(prod)}
       />
       <SizeGuideModal
